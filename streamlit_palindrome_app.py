@@ -2,6 +2,7 @@ import streamlit as st
 import time
 import random
 import string
+from time import perf_counter
 from typing import List, Tuple
 import pandas as pd
 
@@ -253,6 +254,9 @@ class PalindromeChecker:
         self.recursive_comparisons = 0
         self.recursive_depth = 0
         self.max_recursive_depth = 0
+        self.nucleotides = ['A','T','G','C']
+        self.complement = {'A':'T','T':'A','G':'C','C':'G'}
+
     
     def check_iterative(self, text: str, visualize_callback=None) -> Tuple[bool, List[Tuple[int, int]]]:
         """Algoritma Iteratif untuk pengecekan palindrome"""
@@ -268,8 +272,9 @@ class PalindromeChecker:
             if visualize_callback:
                 visualize_callback(left, right, text)
             
-            if text[left] != text[right]:
+            if text[left] != self.complement[text[right]]:
                 return False, steps
+
             
             left += 1
             right -= 1
@@ -277,8 +282,8 @@ class PalindromeChecker:
         return True, steps
     
     def check_recursive(self, text: str, left: int = 0, right: int = None, 
-                       visualize_callback=None, steps: List = None) -> Tuple[bool, List[Tuple[int, int]]]:
-        """Algoritma Rekursif untuk pengecekan palindrome"""
+        visualize_callback=None, steps: List = None) -> Tuple[bool, List[Tuple[int, int]]]:
+        
         if steps is None:
             steps = []
             self.recursive_comparisons = 0
@@ -291,62 +296,40 @@ class PalindromeChecker:
         self.recursive_depth += 1
         self.max_recursive_depth = max(self.max_recursive_depth, self.recursive_depth)
         
-        # Base case
-        if left >= right:
-            self.recursive_depth -= 1
-            return True, steps
-        
         steps.append((left, right))
         self.recursive_comparisons += 1
-        
         if visualize_callback:
             visualize_callback(left, right, text)
-        
-        # Recursive case
-        if text[left] != text[right]:
+
+        if right - left + 1 <= 1:
+            self.recursive_depth -= 1
+            return True, steps
+
+        elif text[left] != self.complement[text[right]]:
             self.recursive_depth -= 1
             return False, steps
-        
-        result, steps = self.check_recursive(text, left + 1, right - 1, visualize_callback, steps)
-        self.recursive_depth -= 1
-        return result, steps
 
-def generate_palindrome(size: int, order: str) -> str:
-    """Generate palindrome berdasarkan ukuran dan urutan"""
-    if size < 3:
-        size = 3
-    
-    # Buat setengah pertama
-    half_size = size // 2
-    
-    if order == "Ascending":
-        # Generate karakter ascending
-        if half_size <= 26:
-            first_half = string.ascii_lowercase[:half_size]
         else:
-            # Untuk ukuran besar, ulangi alphabet
-            repeats = (half_size // 26) + 1
-            extended = (string.ascii_lowercase * repeats)[:half_size]
-            first_half = extended
-    else:  # Descending
-        # Generate karakter descending
-        if half_size <= 26:
-            first_half = string.ascii_lowercase[half_size-1::-1]
+            result, steps = self.check_recursive(text, left + 1, right - 1, visualize_callback, steps)
+            self.recursive_depth -= 1
+            return result, steps
+
+
+    
+    def generate_dna(self, length: int, palindromic: bool = True) -> str:
+        half = length // 2
+        first_half = [random.choice(self.nucleotides) for _ in range(half)]
+    
+        if palindromic:
+            if length % 2 == 0:
+                return ''.join(first_half + [self.complement[b] for b in reversed(first_half)])
+            else:
+                middle = random.choice(self.nucleotides)
+                return ''.join(first_half + [middle] + [self.complement[b] for b in reversed(first_half)])
         else:
-            repeats = (half_size // 26) + 1
-            extended = (string.ascii_lowercase * repeats)[:half_size]
-            first_half = extended[::-1]
-    
-    # Buat palindrome
-    if size % 2 == 0:
-        # Genap: mirror tanpa karakter tengah
-        palindrome = first_half + first_half[::-1]
-    else:
-        # Ganjil: tambah karakter tengah
-        middle_char = 'x'
-        palindrome = first_half + middle_char + first_half[::-1]
-    
-    return palindrome
+            return ''.join(random.choice(self.nucleotides) for _ in range(length))
+
+
 
 def generate_random_palindrome(size: int) -> str:
     """Generate palindrome random"""
@@ -381,8 +364,8 @@ def visualize_string(text: str, active_indices: Tuple[int, int] = None,
     return html
 
 def main():
-    st.title("Perbandingan Efisiensi Algoritma")
-    st.markdown("<h3 style='text-align: center; color: #f1f5f9; font-weight: 600; margin-top: -10px;'>Validasi Palindrome: Iteratif vs Rekursif</h3>", unsafe_allow_html=True)
+    st.title("Perbandingan Efisiensi Algoritma untuk menganalisis DNA Sequence")
+    st.markdown("<h3 style='text-align: center; color: #f1f5f9; font-weight: 600; margin-top: -10px;'>Validasi DNA: Iteratif vs Rekursif</h3>", unsafe_allow_html=True)
     
     # Sidebar untuk kontrol
     st.sidebar.markdown("<h2 style='color: #d1fae5;'>⚙️ Pengaturan</h2>", unsafe_allow_html=True)
@@ -398,18 +381,12 @@ def main():
     
     dataset_type = st.sidebar.radio(
         "Tipe Dataset",
-        options=["Palindrome Pattern", "Palindrome Random", "Input Kustom"],
+        options=["DNA Nukleotida Palindromic", "Input DNA"],
         index=0
     )
     
     # Urutan data (hanya untuk Palindrome Pattern)
     data_order = None
-    if dataset_type == "Palindrome Pattern":
-        data_order = st.sidebar.radio(
-            "Urutan Karakter",
-            options=["Ascending", "Descending"],
-            index=0
-        )
     
     # Kecepatan simulasi
     speed = st.sidebar.slider(
@@ -438,7 +415,9 @@ def main():
             
         test_data = st.session_state.random_palindrome
     else:  # Palindrome Pattern - default
-        test_data = generate_palindrome(data_size, data_order)
+        checker = PalindromeChecker()  # tambahkan ini sebelum dipakai
+        test_data = checker.generate_dna(data_size, palindromic=True)
+
     
     st.sidebar.markdown("---")
     st.sidebar.markdown(f"**Data yang digunakan:**")
@@ -456,16 +435,15 @@ def main():
         run_simulation(test_data, speed)
 
 def run_simulation(test_data: str, speed: float):
-    """Menjalankan simulasi perbandingan algoritma"""
+    """Menjalankan simulasi perbandingan algoritma palindrome (Iteratif vs Rekursif)"""
     checker = PalindromeChecker()
     speed_sec = speed / 1000.0
-    
+
     st.markdown("---")
     st.markdown("<br>", unsafe_allow_html=True)
-    
-    # Container untuk visualisasi
+
     col1, col2 = st.columns(2)
-    
+
     with col1:
         st.markdown("""
         <div class="algo-header">
@@ -475,7 +453,7 @@ def run_simulation(test_data: str, speed: float):
         """, unsafe_allow_html=True)
         iterative_viz = st.empty()
         iterative_status = st.empty()
-    
+
     with col2:
         st.markdown("""
         <div class="algo-header">
@@ -485,150 +463,83 @@ def run_simulation(test_data: str, speed: float):
         """, unsafe_allow_html=True)
         recursive_viz = st.empty()
         recursive_status = st.empty()
-    
-    # Progress bars
+
     progress_col1, progress_col2 = st.columns(2)
     with progress_col1:
         iter_progress = st.progress(0)
     with progress_col2:
         rec_progress = st.progress(0)
-    
-    # Jalankan iteratif
-    start_time_iter = time.time()
-    
+
+    # ================= BENCHMARK MURNI =================
+    checker.reset_stats()
+    start_iter = perf_counter()
+    is_palindrome_iter, _ = checker.check_iterative(test_data)
+    time_iter = perf_counter() - start_iter
+
+    checker.reset_stats()
+    start_rec = perf_counter()
+    is_palindrome_rec, _ = checker.check_recursive(test_data)
+    time_rec = perf_counter() - start_rec
+
+    # ================= VISUALISASI ITERATIF =================
+    checker.reset_stats()
     def iterative_callback(left, right, text):
         iterative_viz.markdown(
-            visualize_string(text, (left, right), "#3b82f6"),
-            unsafe_allow_html=True
+            visualize_string(text, (left, right), "#3b82f6"), unsafe_allow_html=True
         )
         iterative_status.markdown(f"""
         <div class="status-box iterative-box">
-            <p style='font-size: 16px; margin: 8px 0;'><strong>Posisi:</strong> {left} ('{text[left]}') ⟷ {right} ('{text[right]}')</p>
-            <p style='font-size: 16px; margin: 8px 0;'><strong>Perbandingan:</strong> {checker.iterative_comparisons}</p>
+            <p><strong>Posisi:</strong> {left} ⟷ {right}</p>
+            <p><strong>Perbandingan:</strong> {checker.iterative_comparisons}</p>
         </div>
         """, unsafe_allow_html=True)
-        progress = min((checker.iterative_comparisons / (len(test_data) // 2 + 1)), 1.0)
-        iter_progress.progress(progress)
+        iter_progress.progress(min(checker.iterative_comparisons / (len(test_data)//2 + 1), 1.0))
         time.sleep(speed_sec)
-    
-    is_palindrome_iter, iter_steps = checker.check_iterative(test_data, iterative_callback)
-    time_iter = time.time() - start_time_iter
-    
-    iterative_status.markdown(f"""
-    <div class="status-box iterative-box">
-        <p style='font-size: 18px; font-weight: 700; margin: 8px 0;'>Selesai!</p>
-        <p style='font-size: 16px; margin: 8px 0;'><strong>Hasil Algoritma Iteratif:</strong> <span style='color: #fbbf24; font-weight: 800;'>{'PALINDROME ' if is_palindrome_iter else 'BUKAN PALINDROME ✗'}</span></p>
-    </div>
-    """, unsafe_allow_html=True)
+
+    checker.check_iterative(test_data, visualize_callback=iterative_callback)
     iter_progress.progress(1.0)
-    
-    # Jalankan rekursif
-    start_time_rec = time.time()
-    
+
+    # ================= VISUALISASI REKURSIF =================
+    checker.reset_stats()
     def recursive_callback(left, right, text):
         recursive_viz.markdown(
-            visualize_string(text, (left, right), "#8b5cf6"),
-            unsafe_allow_html=True
+            visualize_string(text, (left, right), "#8b5cf6"), unsafe_allow_html=True
         )
         recursive_status.markdown(f"""
         <div class="status-box recursive-box">
-            <p style='font-size: 16px; margin: 8px 0;'><strong>Posisi:</strong> {left} ('{text[left]}') ⟷ {right} ('{text[right]}')</p>
-            <p style='font-size: 16px; margin: 8px 0;'><strong>Perbandingan:</strong> {checker.recursive_comparisons}</p>
-            <p style='font-size: 16px; margin: 8px 0;'><strong>Kedalaman Rekursi:</strong> {checker.recursive_depth}</p>
+            <p><strong>Posisi:</strong> {left} ('{text[left]}') ⟷ {right} ('{text[right]}')</p>
+            <p><strong>Perbandingan:</strong> {checker.recursive_comparisons}</p>
+            <p><strong>Kedalaman Rekursi:</strong> {checker.recursive_depth}</p>
         </div>
         """, unsafe_allow_html=True)
-        progress = min((checker.recursive_comparisons / (len(test_data) // 2 + 1)), 1.0)
-        rec_progress.progress(progress)
+        rec_progress.progress(min(checker.recursive_comparisons / (len(test_data)//2 + 1), 1.0))
         time.sleep(speed_sec)
-    
-    is_palindrome_rec, rec_steps = checker.check_recursive(test_data, visualize_callback=recursive_callback)
-    time_rec = time.time() - start_time_rec
-    
-    recursive_status.markdown(f"""
-    <div class="status-box recursive-box">
-        <p style='font-size: 18px; font-weight: 700; margin: 8px 0;'>Selesai!</p>
-        <p style='font-size: 16px; margin: 8px 0;'><strong>Hasil Algoritma Rekursif:</strong> <span style='color: #fbbf24; font-weight: 800;'>{'PALINDROME ' if is_palindrome_rec else 'BUKAN PALINDROME ✗'}</span></p>
-    </div>
-    """, unsafe_allow_html=True)
+
+    checker.check_recursive(test_data, visualize_callback=recursive_callback)
     rec_progress.progress(1.0)
-    
-    # Tampilkan statistik
-    st.markdown("---")
-    st.markdown("<h2 style='text-align: center;'>Hasil Perbandingan</h2>", unsafe_allow_html=True)
-    st.markdown("<br>", unsafe_allow_html=True)
-    
+
+    # ================= STATISTIK =================
     stat_col1, stat_col2, stat_col3 = st.columns(3)
     
     with stat_col1:
-        st.markdown("""
-        <div class="stat-card">
-            <div class="stat-label">⏱Waktu Iteratif</div>
-            <div class="stat-value">{:.4f}s</div>
-        </div>
-        """.format(time_iter), unsafe_allow_html=True)
-        
-        st.markdown("""
-        <div class="stat-card">
-            <div class="stat-label">Perbandingan Iteratif</div>
-            <div class="stat-value">{}</div>
-        </div>
-        """.format(checker.iterative_comparisons), unsafe_allow_html=True)
-    
+        st.markdown(f"<div class='stat-card'><div class='stat-label'>⏱Waktu Iteratif</div><div class='stat-value'>{time_iter:.8f}s</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-card'><div class='stat-label'>Perbandingan Iteratif</div><div class='stat-value'>{checker.iterative_comparisons}</div></div>", unsafe_allow_html=True)
+
     with stat_col2:
-        st.markdown("""
-        <div class="stat-card">
-            <div class="stat-label">⏱Waktu Rekursif</div>
-            <div class="stat-value">{:.4f}s</div>
-        </div>
-        """.format(time_rec), unsafe_allow_html=True)
-        
-        st.markdown("""
-        <div class="stat-card">
-            <div class="stat-label">Perbandingan Rekursif</div>
-            <div class="stat-value">{}</div>
-        </div>
-        """.format(checker.recursive_comparisons), unsafe_allow_html=True)
-        
-        st.markdown("""
-        <div class="stat-card">
-            <div class="stat-label">Kedalaman Rekursi</div>
-            <div class="stat-value">{}</div>
-        </div>
-        """.format(checker.max_recursive_depth), unsafe_allow_html=True)
-    
+        st.markdown(f"<div class='stat-card'><div class='stat-label'>⏱Waktu Rekursif</div><div class='stat-value'>{time_rec:.8f}s</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-card'><div class='stat-label'>Perbandingan Rekursif</div><div class='stat-value'>{checker.recursive_comparisons}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-card'><div class='stat-label'>Kedalaman Rekursi</div><div class='stat-value'>{checker.max_recursive_depth}</div></div>", unsafe_allow_html=True)
+
     with stat_col3:
         faster = "Iteratif" if time_iter < time_rec else "Rekursif"
-        time_diff_abs = abs(time_iter - time_rec)
-        diff_percent = (time_diff_abs / max(time_iter, time_rec)) * 100
-        
-        st.markdown("""
-        <div class="stat-card">
-            <div class="stat-label">Lebih Cepat</div>
-            <div class="stat-value">{}</div>
-        </div>
-        """.format(faster), unsafe_allow_html=True)
-        
-        st.markdown("""
-        <div class="stat-card">
-            <div class="stat-label">Selisih (Detik)</div>
-            <div class="stat-value">{:.6f}s</div>
-        </div>
-        """.format(time_diff_abs), unsafe_allow_html=True)
-        
-        st.markdown("""
-        <div class="stat-card">
-            <div class="stat-label">Selisih (Persen)</div>
-            <div class="stat-value">{:.2f}%</div>
-        </div>
-        """.format(diff_percent), unsafe_allow_html=True)
-        
+        diff_sec = abs(time_iter - time_rec)
+        diff_pct = (diff_sec / max(time_iter, time_rec)) * 100
         memory_est = checker.max_recursive_depth * 8
-        st.markdown("""
-        <div class="stat-card">
-            <div class="stat-label">Memory Rekursif</div>
-            <div class="stat-value">{} bytes</div>
-        </div>
-        """.format(memory_est), unsafe_allow_html=True)
+
+        st.markdown(f"<div class='stat-card'><div class='stat-label'>Lebih Cepat</div><div class='stat-value'>{faster}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-card'><div class='stat-label'>Selisih (Detik)</div><div class='stat-value'>{diff_sec:.8f}s</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-card'><div class='stat-label'>Selisih (Persen)</div><div class='stat-value'>{diff_pct:.2f}%</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-card'><div class='stat-label'>Memory Rekursif</div><div class='stat-value'>{memory_est} bytes</div></div>", unsafe_allow_html=True)
 
 if __name__ == "__main__":
     main()
